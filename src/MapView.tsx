@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { FIXED_DT, type Params, weatherAt } from './sim/presets'
+import { FIXED_DT, type weatherAt } from './sim/presets'
 import { CLOSURE } from './sim/routing'
 import { blocks, depot, MAP_HEIGHT, MAP_WIDTH, nodes, type Point, roads, shelters, stations, ties } from './sim/town'
 import { PLOW_SPEED, type WorldState } from './sim/world'
 
 const W = MAP_WIDTH
 const H = MAP_HEIGHT
+const HALF_GLOW = 64
+type Weather = ReturnType<typeof weatherAt>
 
 function line(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string, width: number) {
   ctx.strokeStyle = color
@@ -28,9 +30,30 @@ function hash(value: number) {
   return product - Math.floor(product)
 }
 
+const snowflakes = Array.from({ length: 160 }, (_, index) => ({
+  x: hash(index + 174) * W,
+  y: hash(index + 717) * H,
+  depth: 0.48 + hash(index + 318) * 0.72,
+  opacity: 0.13 + hash(index + 278) * 0.38,
+  near: index % 9 === 0,
+}))
+
 function mixColor(cold: readonly number[], warm: readonly number[], heat: number) {
   const channels = cold.map((channel, index) => Math.round(channel + (warm[index] - channel) * heat))
   return 'rgb(' + channels.join(' ') + ')'
+}
+
+function drawHouseGlow() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = HALF_GLOW * 2
+  const ctx = canvas.getContext('2d')!
+  const glow = ctx.createRadialGradient(HALF_GLOW, HALF_GLOW, 0, HALF_GLOW, HALF_GLOW, HALF_GLOW)
+  glow.addColorStop(0, '#ff962d73')
+  glow.addColorStop(0.42, '#f88a2e38')
+  glow.addColorStop(1, '#ed702100')
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas
 }
 
 function drawTerrain() {
@@ -40,8 +63,8 @@ function drawTerrain() {
   const ctx = canvas.getContext('2d')!
   ctx.scale(2, 2)
   const glow = ctx.createRadialGradient(450, 261, 40, 430, 245, 560)
-  glow.addColorStop(0, '#273c4b')
-  glow.addColorStop(1, '#121f2c')
+  glow.addColorStop(0, '#293d50')
+  glow.addColorStop(1, '#101c2a')
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, W, H)
 
@@ -75,12 +98,24 @@ function drawTerrain() {
   ctx.stroke()
   ctx.setLineDash([])
 
-  for (let n = 0; n < 680; n++) {
+  for (let n = 0; n < 1450; n++) {
     const x = hash(n + 112) * W
     const y = hash(n + 931) * H
-    ctx.fillStyle = n % 5 === 0 ? '#c0d8e41d' : '#a1bfd013'
+    ctx.fillStyle = n % 5 === 0 ? '#c0d8e437' : '#a1bfd020'
     ctx.fillRect(x, y, 1 + (n % 3) * 0.7, 1)
   }
+
+  blocks.forEach(({ x, y }, index) => {
+    ctx.fillStyle = '#a1c5d528'
+    ctx.beginPath()
+    ctx.ellipse(x, y - 31, 45, 21, (index % 3 - 1) * 0.08, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#a1c5d51e'
+    ctx.beginPath()
+    ctx.ellipse(x - 23, y - 22, 22, 12, -0.24, 0, Math.PI * 2)
+    ctx.ellipse(x + 24, y - 39, 25, 10, 0.18, 0, Math.PI * 2)
+    ctx.fill()
+  })
 
   for (let n = 0; n < 218; n++) {
     const x = hash(n + 403) * W
@@ -113,72 +148,100 @@ function drawTerrain() {
 function drawPowerLine(
   ctx: CanvasRenderingContext2D, a: Point, b: Point, failed: number | null, time: number, reduced: boolean,
 ) {
-  const age = failed === null ? 99 : time - failed
-  const fading = age < 4 && !reduced
+  const age = failed === null ? Infinity : time - failed
+  const flicker = age < 5 && !reduced
   if (failed !== null) {
-    ctx.setLineDash([5, 6])
-    ctx.lineDashOffset = fading ? -age * 10 : 0
+    ctx.setLineDash([6, 5])
+    ctx.lineDashOffset = flicker ? -age * 13 : 0
   } else ctx.setLineDash([2, 4])
-  if (fading) ctx.globalAlpha = 0.65 + 0.35 * (0.5 + 0.5 * Math.cos(age * 10))
-  line(ctx, a, b, failed === null ? '#8fcfc297' : fading ? '#d5e9f2ae' : '#829bad80', 1.35)
+  if (flicker) ctx.globalAlpha = 0.63 + 0.37 * Math.cos(age * 8)
+  line(ctx, a, b, failed === null ? '#8fcfc28a' : flicker ? '#ecf9ff' : '#a7c9ddba', failed === null ? 1.25 : 2)
   ctx.globalAlpha = 1
   ctx.setLineDash([])
   ctx.lineDashOffset = 0
 
-  if (age >= 0 && age < 0.95 && !reduced) {
+  if (age >= 0 && age < 1.2 && !reduced) {
     const x = (a.x + b.x) / 2
     const y = (a.y + b.y) / 2
-    ctx.globalAlpha = 1 - age / 0.95
-    for (let ray = 0; ray < 6; ray++) {
-      const angle = ray * Math.PI / 3 + 0.45
-      const spread = 3 + (ray % 3) + age * 15
-      line(ctx, { x, y }, { x: x + Math.cos(angle) * spread, y: y + Math.sin(angle) * spread }, '#fff', 1.5)
+    ctx.globalAlpha = 1 - age / 1.2
+    ctx.fillStyle = '#c4e9ff'
+    ctx.beginPath()
+    ctx.arc(x, y, 4.5, 0, Math.PI * 2)
+    ctx.fill()
+    for (let ray = 0; ray < 7; ray++) {
+      const angle = ray * Math.PI * 2 / 7 + 0.45
+      const dx = Math.cos(angle)
+      const dy = Math.sin(angle)
+      const spread = 9 + (ray % 3) * 3 + age * 16
+      const tail = 2 + age * 14
+      line(ctx, { x: x + dx * tail, y: y + dy * tail },
+        { x: x + dx * spread, y: y + dy * spread }, '#fff', ray % 3 === 0 ? 2.4 : 1.4)
     }
     ctx.globalAlpha = 1
   }
 }
 
-function drawHomes(ctx: CanvasRenderingContext2D, world: WorldState, temperatures: number[], heat: number[]) {
+function drawHomes(
+  ctx: CanvasRenderingContext2D, world: WorldState, temperatures: number[], heat: number[], glow: HTMLCanvasElement,
+) {
   blocks.forEach(({ x, y }, index) => {
     const home = world.homes[index]
-    const warmth = Math.max(0, Math.min(1, (temperatures[index] - 2) / 19))
-    const lit = heat[index] * 0.76 + warmth * 0.24
-    const wall = mixColor([36, 59, 81], [157, 93, 39], lit)
-    const roof = mixColor([61, 86, 108], [194, 131, 66], lit)
-    const window = mixColor([27, 94, 139], [255, 195, 113], lit)
-    ctx.fillStyle = '#6b8b9a12'
-    ctx.strokeStyle = '#a5c3d22c'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.roundRect(x - 46, y - 63, 92, 52, 4)
-    ctx.fill()
-    ctx.stroke()
+    const warmth = Math.max(0, Math.min(1, (temperatures[index] + 5) / 26))
+    const powered = heat[index]
+    const wall = mixColor([35, 48, 64], [162, 79, 29], powered)
+    const wallShade = mixColor([25, 37, 50], [96, 54, 27], powered)
+    const roof = mixColor([49, 63, 78], [138, 76, 39], powered)
+    const snow = mixColor([88, 111, 132], [173, 198, 215], Math.max(warmth, powered * 0.8))
+    const coldWindow = [50 + 60 * warmth, 68 + 124 * warmth, 86 + 151 * warmth]
+    const window = mixColor(coldWindow, [255, 211, 135], powered)
+
+    if (powered > 0.02) {
+      ctx.globalAlpha = powered
+      ctx.drawImage(glow, x - 63, y - 69, 126, 93)
+      ctx.globalAlpha = 1
+    }
 
     for (let lot = 0; lot < 4; lot++) {
-      const hx = x - 34 + lot * 18 + (index % 2) * 2
-      const hy = y - 36 + (lot % 2) * 5
-      const height = 11 + (lot + index) % 3 * 3
-      ctx.fillStyle = '#0e1d2a'
-      ctx.fillRect(hx + 2, hy - height + 3, 14, height + 8)
-      ctx.fillStyle = wall
-      ctx.fillRect(hx, hy - height, 13, height + 6)
+      const hx = x - 41 + lot * 21 + (index % 2) * 2
+      const hy = y - 25 + ((lot + index) % 2) * 5
+      const width = 12 + (lot + index) % 3 * 2
+      const eave = hy - 9 - (lot + index) % 3 * 2
+      const ridge = eave - 7 - (lot % 2) * 3
+      const peak = hx + width * 0.49
+      ctx.fillStyle = '#101c2bd9'
       ctx.beginPath()
-      ctx.moveTo(hx - 1, hy - height + 3)
-      ctx.lineTo(hx + 6.5, hy - height - 5)
-      ctx.lineTo(hx + 14, hy - height + 3)
+      ctx.ellipse(hx + width / 2 + 3, hy + 2, width * 0.7, 4, 0.16, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = wall
+      ctx.fillRect(hx, eave, width, hy - eave)
+      ctx.fillStyle = wallShade
+      ctx.fillRect(hx + width - 3, eave, 3, hy - eave)
+
+      ctx.beginPath()
+      ctx.moveTo(hx - 2, eave + 1)
+      ctx.lineTo(peak, ridge)
+      ctx.lineTo(hx + width + 2, eave + 1)
       ctx.closePath()
       ctx.fillStyle = roof
       ctx.fill()
-      ctx.fillStyle = '#c1d4dc80'
-      ctx.fillRect(hx + 2, hy - height - 1, 6, 1)
-      ctx.fillStyle = window
-      if (lit > 0.39) {
-        ctx.shadowColor = '#ffab55'
-        ctx.shadowBlur = lit * 11
+      line(ctx, { x: hx, y: eave - 1 }, { x: peak, y: ridge }, snow, 2)
+      line(ctx, { x: peak, y: ridge }, { x: hx + width - 2, y: eave - 2 }, snow, 1.2)
+      if ((index + lot) % 3 === 0) {
+        ctx.fillStyle = wallShade
+        ctx.fillRect(hx + width - 5, ridge + 1, 3, 6)
+        ctx.fillStyle = snow
+        ctx.fillRect(hx + width - 5, ridge + 1, 3, 1)
       }
-      ctx.fillRect(hx + 3, hy - 3, 3, 4)
-      ctx.fillRect(hx + 8, hy - 3, 2, 4)
-      ctx.shadowBlur = 0
+
+      ctx.fillStyle = window
+      ctx.fillRect(hx + 2.5, hy - 7, 3.5, 4.5)
+      ctx.fillRect(hx + width - 6.5, hy - 6, 2.5, 3.5)
+      if (powered > 0.02) {
+        ctx.globalAlpha = powered * 0.34
+        ctx.fillRect(hx + 1, hy - 8, 6, 6.5)
+        ctx.fillRect(hx + 3, hy + 1, width - 4, 1.3)
+        ctx.globalAlpha = 1
+      }
     }
     if (home.power === 'off') {
       label(ctx, '×', x + 38, y - 48, '#b4cede', 14)
@@ -204,11 +267,22 @@ function marker(ctx: CanvasRenderingContext2D, x: number, y: number, color: stri
   label(ctx, text, x, y + 28, color)
 }
 
+function drawAsphalt(ctx: CanvasRenderingContext2D, a: Point, b: Point, width: number, main: boolean) {
+  line(ctx, a, b, '#8199a9', width + 2)
+  line(ctx, a, b, '#10202d', width)
+  if (main) {
+    ctx.setLineDash([5, 7])
+    line(ctx, a, b, '#b7aa8999', 1)
+    ctx.setLineDash([])
+  }
+}
+
 function drawTown(
-  ctx: CanvasRenderingContext2D, world: WorldState, params: Params, time: number, weatherTime: number,
-  terrain: HTMLCanvasElement, temperatures: number[], heat: number[], reduced: boolean,
+  ctx: CanvasRenderingContext2D, world: WorldState, weather: Weather, time: number, drift: Point,
+  terrain: HTMLCanvasElement, glow: HTMLCanvasElement, temperatures: number[], heat: number[], reduced: boolean,
 ) {
   ctx.drawImage(terrain, 0, 0, W, H)
+  ctx.lineCap = 'round'
   ties.forEach(({ a, b }, index) => drawPowerLine(ctx, stations[a], stations[b], world.ties[index], time, reduced))
   const busY = 92
   stations.forEach(({ x, y }, index) => {
@@ -225,23 +299,23 @@ function drawTown(
     drawPowerLine(ctx, tap, { x, y: y - 63 }, world.feeders[index], time, reduced)
   })
 
-  ctx.lineCap = 'round'
   roads.forEach(({ a, b, main }, index) => {
     const { snow, plowedAt } = world.roads[index]
     const roadWidth = main ? 11 : 8
     const closed = snow >= CLOSURE
-    line(ctx, nodes[a], nodes[b], '#738e9e5e', roadWidth + 3)
-    const lightness = Math.min(57, 16 + snow * 0.42)
-    line(ctx, nodes[a], nodes[b], 'hsl(206 21% ' + lightness + '%)', roadWidth)
+    line(ctx, nodes[a], nodes[b], '#acc6d071', roadWidth + 3)
+    const lightness = 15 + snow * 0.51
+    line(ctx, nodes[a], nodes[b], 'hsl(208 22% ' + lightness + '%)', roadWidth)
     if (closed) {
       ctx.setLineDash([2, 6])
       const mid = { x: (nodes[a].x + nodes[b].x) / 2, y: (nodes[a].y + nodes[b].y) / 2 }
       line(ctx, nodes[a], nodes[b], '#dae9eeaa', 1.4)
       ctx.setLineDash([])
       label(ctx, '×', mid.x, mid.y + 4, '#eff4f6', 13)
-    } else if (time - plowedAt < 7) {
-      line(ctx, nodes[a], nodes[b], '#13222e', roadWidth - 3)
-      line(ctx, nodes[a], nodes[b], '#9cdfd590', 1.3)
+    } else if (time - plowedAt < 10) {
+      ctx.globalAlpha = Math.min(1, (10 - (time - plowedAt)) / 3)
+      drawAsphalt(ctx, nodes[a], nodes[b], roadWidth - 3, main)
+      ctx.globalAlpha = 1
     } else if (main) {
       ctx.setLineDash([5, 7])
       line(ctx, nodes[a], nodes[b], '#9caebd7a', 1)
@@ -249,7 +323,7 @@ function drawTown(
     }
   })
 
-  drawHomes(ctx, world, temperatures, heat)
+  drawHomes(ctx, world, temperatures, heat, glow)
   stations.forEach(({ x, y, name }, index) => {
     const failed = world.stations[index].failedAt !== null
     marker(ctx, x, y, failed ? '#f2a78e' : '#a5d5cf', failed ? '×' : '↯', name)
@@ -271,10 +345,17 @@ function drawTown(
       ? Math.min(1, plow.progress + (time - world.time) * PLOW_SPEED / road.length) : plow.progress
     const x = a.x + (b.x - a.x) * progress
     const y = a.y + (b.y - a.y) * progress
-    if (road) line(ctx, a, { x, y }, '#182836', road.main ? 7 : 5)
+    if (road) drawAsphalt(ctx, a, { x, y }, road.main ? 8 : 5, road.main)
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x))
+    ctx.fillStyle = '#bdedff42'
+    ctx.beginPath()
+    ctx.moveTo(6, -3)
+    ctx.lineTo(22, -7)
+    ctx.lineTo(22, 7)
+    ctx.lineTo(6, 3)
+    ctx.fill()
     ctx.fillStyle = '#f0c382'
     ctx.fillRect(-6, -3, 11, 6)
     ctx.fillStyle = '#112b3a'
@@ -285,26 +366,27 @@ function drawTown(
   })
 
   if (reduced) return
-  const { snowfall, wind } = weatherAt(world.time, params)
-  for (let n = 0; n < 29 + snowfall * 10; n++) {
-    const drift = (21 + wind * 1.4) * (0.6 + hash(n + 318))
-    const x = (hash(n + 174) * W + weatherTime * drift) % W
-    const y = (hash(n + 717) * H + weatherTime * (14 + hash(n + 8) * 23)) % H
-    line(ctx, { x, y }, { x: x + 2 + wind / 13, y: y + 2.1 },
-      'rgba(219,239,252,' + (0.09 + hash(n + 278) * 0.27) + ')', n % 11 === 0 ? 1.7 : 0.85)
+  for (let n = 0; n < Math.min(snowflakes.length, 26 + weather.snowfall * 13); n++) {
+    const flake = snowflakes[n]
+    const x = (flake.x + drift.x * flake.depth) % W
+    const y = (flake.y + drift.y * flake.depth) % H
+    ctx.globalAlpha = flake.opacity
+    line(ctx, { x, y }, { x: x + (2 + weather.wind * 0.18) * flake.depth, y: y + 3 * flake.depth },
+      '#dbeffc', flake.near ? 2.15 : 0.95)
   }
+  ctx.globalAlpha = 1
 }
 
-export function MapView({ world, params, playing, speed }: {
-  world: WorldState; params: Params; playing: boolean; speed: number
+export function MapView({ world, weather, playing, speed }: {
+  world: WorldState; weather: Weather; playing: boolean; speed: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const drawState = useRef({ world, params, playing, speed })
+  const drawState = useRef({ world, weather, playing, speed })
   const [available, setAvailable] = useState(true)
 
   useEffect(() => {
-    drawState.current = { world, params, playing, speed }
-  }, [world, params, playing, speed])
+    drawState.current = { world, weather, playing, speed }
+  }, [world, weather, playing, speed])
 
   useEffect(() => {
     const canvas = ref.current!
@@ -314,6 +396,7 @@ export function MapView({ world, params, playing, speed }: {
       return
     }
     const terrain = drawTerrain()
+    const glow = drawHouseGlow()
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const temperatures = drawState.current.world.homes.map((home) => home.temperature)
     const heat = drawState.current.world.homes.map((home) => Number(home.power !== 'off'))
@@ -321,7 +404,7 @@ export function MapView({ world, params, playing, speed }: {
     let previousFrame = 0
     let lastWorld = drawState.current.world
     let lastTick = 0
-    let weatherTime = 0
+    const drift = { x: 0, y: 0 }
     let motionWasReduced = motion.matches
 
     function frame(now: number) {
@@ -348,8 +431,11 @@ export function MapView({ world, params, playing, speed }: {
       const elapsed = Math.min(0.05, (now - (previousFrame || now)) / 1000)
       previousFrame = now
       motionWasReduced = reduced
-      if (reset) weatherTime = 0
-      if (current.playing) weatherTime += elapsed * current.speed
+      if (reset) drift.x = drift.y = 0
+      if (current.playing && !reduced) {
+        drift.x += elapsed * current.speed * (21 + current.weather.wind * 2.1)
+        drift.y += elapsed * current.speed * 32
+      }
       current.world.homes.forEach((home, index) => {
         const blend = reset || reduced || !current.playing ? 1 : 1 - Math.exp(-elapsed * 10)
         temperatures[index] += (home.temperature - temperatures[index]) * blend
@@ -358,14 +444,14 @@ export function MapView({ world, params, playing, speed }: {
 
       const time = current.world.time + (current.playing ? Math.min(FIXED_DT, (now - lastTick) / 1000 * current.speed) : 0)
       ctx!.setTransform(width / W, 0, 0, height / H, 0, 0)
-      drawTown(ctx!, current.world, current.params, time, weatherTime, terrain, temperatures, heat, reduced)
+      drawTown(ctx!, current.world, current.weather, time, drift, terrain, glow, temperatures, heat, reduced)
     }
     request = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(request)
   }, [])
 
   return (
-    <div className="map-stage">
+    <div className="map-stage" tabIndex={0} role="region" aria-label="Street map viewport">
       <canvas ref={ref} aria-label="Town map with 18 residential blocks, three substations, two shelters and the public works depot" role="img" />
       {!available && <p className="canvas-message">This browser cannot draw the street map. Dispatch controls and readings are still available.</p>}
     </div>

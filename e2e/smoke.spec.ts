@@ -9,7 +9,7 @@ test('plays all storms and responds to dispatch controls without browser errors'
   page.on('response', (response) => {
     if (response.status() >= 400) errors.push(response.status() + ' ' + response.url())
   })
-  await page.goto('/')
+  await page.goto('./')
   await expect(page.getByRole('heading', { name: 'Blizzard Blackout', exact: true })).toBeVisible()
   const map = page.getByRole('img', { name: /^Town map/ })
   const canvasImage = () => map.evaluate((element) => (element as HTMLCanvasElement).toDataURL())
@@ -53,4 +53,37 @@ test('plays all storms and responds to dispatch controls without browser errors'
   await expect(page.getByLabel('Outside temperature')).toHaveText('-5°C')
   await expect(clock).toHaveText('00:01')
   expect(errors).toEqual([])
+})
+
+test.describe('mobile', () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true })
+
+  test('shows a dismissible first-visit guide and keeps the controls usable at 360px', async ({ page }) => {
+    await page.goto('./')
+    const guide = page.getByRole('complementary', { name: 'Quick start' })
+    await expect(guide.getByRole('listitem')).toHaveCount(3)
+    await page.getByRole('button', { name: 'Dismiss quick start' }).tap()
+    await expect(guide).toBeHidden()
+    await page.reload()
+    await expect(guide).toBeHidden()
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await expect(page.getByRole('status', { name: 'Warm homes' })).toHaveText('100%')
+    const map = page.getByRole('region', { name: 'Street map viewport' })
+    await map.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => map.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+
+    await page.getByRole('button', { name: /^Whiteout Cascade/ }).tap()
+    await page.getByRole('button', { name: 'Main roads' }).tap()
+    await expect(page.getByRole('button', { name: 'Main roads' })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Open both shelters' }).tap()
+    await expect(page.getByRole('button', { name: 'Close shelters' })).toHaveAttribute('aria-pressed', 'true')
+    const chart = page.getByRole('img', { name: /^Timeline of warm homes/ })
+    await chart.scrollIntoViewIfNeeded()
+    await expect(chart).toBeInViewport()
+    const frame = () => chart.evaluate((element) => (element as HTMLCanvasElement).toDataURL())
+    const earlier = await frame()
+    await expect.poll(frame).not.toBe(earlier)
+  })
 })

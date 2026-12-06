@@ -4,12 +4,22 @@ Blizzard Blackout is a playable winter emergency simulation for Hackstead Winter
 
 ## Play
 
+[Play Blizzard Blackout on GitHub Pages](https://yamatro.github.io/blizzard-blackout/)
+
+1. **Choose a storm.** Selecting a preset starts the clock. Try **Whiteout Cascade** to see the first outage at 00:10.
+2. **Dispatch a response.** Clear roads, open shelters and send generators before districts are cut off.
+3. **Watch the storm timeline.** Compare warm homes and estimated hypothermia cases, and check **Residents safe** against the 80% goal.
+
+### Run locally
+
 ```sh
 npm ci
 npm run dev
 ```
 
-Press **Play** or select a storm to start. **Reset** restores the selected storm and its initial dispatch plan. Use **2×** to advance the same simulation twice as fast.
+Open the `/blizzard-blackout/` path shown by Vite. Press **Play** to run the selected storm. **Reset** restores its initial dispatch plan. Use **2×** to advance the same simulation twice as fast.
+
+### Storm presets
 
 | Storm | Starting situation |
 | --- | --- |
@@ -21,7 +31,7 @@ Press **Play** or select a storm to start. **Reset** restores the selected storm
 - **Emergency shelters** admit residents from cold blocks when there is a passable route and heated space available. Closing shelters stops admissions and lets occupants stay.
 - **Mobile generators** restore heat to reachable blocks and back up shelters. **Shelters first** reserves two of the six units for shelter backup.
 
-Amber windows indicate heat. Blue windows and an × mark blocks losing power. Plows leave dark strips of exposed asphalt and failed lines turn dashed. The timeline uses the left axis for warm homes and the right axis for estimated hypothermia cases in homes. The safety meter counts people currently in warm homes or heated shelters.
+Amber windows indicate heat. Windows turn ice blue when power fails and dim as homes get colder. Plows leave dark strips of exposed asphalt. Failed lines spark and then blink before settling into a dashed trace. The timeline uses the left axis for warm homes and the right axis for estimated hypothermia cases in homes. The safety meter counts people currently in warm homes or heated shelters.
 
 ## Build and verify
 
@@ -34,6 +44,18 @@ npm run lint
 ```
 
 Vite builds the static site into `dist/`. The Playwright smoke test serves that production build and drives the same controls as a player. The app runs entirely in the browser.
+
+To run the browser checks against the public deployment, use `PLAYWRIGHT_BASE_URL=https://yamatro.github.io/blizzard-blackout/ npm run test:e2e`.
+
+## Publish
+
+GitHub Pages serves the `gh-pages` branch from its root. Build and publish from an authenticated checkout of `main`.
+
+```sh
+npm ci
+npm run build
+npx gh-pages@6.3.0 --dist dist --nojekyll
+```
 
 ## Design and tools
 

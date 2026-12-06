@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { MapView } from './MapView'
 import { formatTime } from './formatTime'
 import { type Sample, TrendChart } from './TrendChart'
@@ -63,13 +63,31 @@ function control(run: Run, command: Command): Run {
 
 const number = new Intl.NumberFormat('en-US')
 const percent = (value: number) => Math.round(value) + '%'
+const guideKey = 'blizzard-blackout:guide-seen'
+
+function isFirstVisit() {
+  try {
+    return localStorage.getItem(guideKey) === null
+  } catch {
+    return true
+  }
+}
 
 function App() {
   const [run, dispatch] = useReducer(control, 0, setup)
+  const [showGuide, setShowGuide] = useState(isFirstVisit)
   const { world, playing, speed, epoch, history } = run
   const preset = presets[run.preset]
   const data = metrics(world)
   const weather = weatherAt(world.time, preset.params)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(guideKey, '1')
+    } catch {
+      // The guide can still be dismissed when browser storage is unavailable.
+    }
+  }, [])
 
   useEffect(() => {
     if (!playing) return
@@ -98,7 +116,7 @@ function App() {
     <main className="shell">
       <header className="masthead flex flex-wrap items-center justify-between gap-5">
         <div className="identity flex items-center gap-4">
-          <img src="/flake.svg" alt="" width="48" height="48" />
+          <img src={import.meta.env.BASE_URL + 'flake.svg'} alt="" width="48" height="48" />
           <div>
             <h1>Blizzard Blackout</h1>
             <p>Winter emergency simulator</p>
@@ -118,6 +136,17 @@ function App() {
           <button type="button" className="reset" onClick={() => dispatch({ type: 'reset' })}>Reset</button>
         </div>
       </header>
+
+      {showGuide && (
+        <aside className="quick-start" aria-label="Quick start">
+          <ol>
+            <li>Choose a storm</li>
+            <li>Dispatch crews or open shelters</li>
+            <li>Watch the storm timeline</li>
+          </ol>
+          <button type="button" aria-label="Dismiss quick start" onClick={() => setShowGuide(false)}>×</button>
+        </aside>
+      )}
 
       <section className="scenario-strip" aria-labelledby="scenario-title">
         <div className="scenario-intro">
@@ -151,33 +180,29 @@ function App() {
       </section>
 
       <div className="operations">
-        <div className="map-column">
-          <section className="panel map-panel" aria-labelledby="map-title">
-            <div className="panel-heading map-heading flex flex-wrap items-center justify-between gap-3">
-              <h2 id="map-title">Town operations map</h2>
-              <div className="weather" aria-label="Current weather">
-                <span aria-label="Outside temperature">{Math.round(weather.temperature)}°C</span>
-                <span><b aria-hidden="true">❄</b> {weather.snowfall.toFixed(1)} cm/h</span>
-                <span><b aria-hidden="true">↗</b> {Math.round(weather.wind)} km/h</span>
-              </div>
+        <section className="panel map-panel" aria-labelledby="map-title">
+          <div className="panel-heading map-heading flex flex-wrap items-center justify-between gap-3">
+            <h2 id="map-title">Town operations map</h2>
+            <div className="weather" aria-label="Current weather">
+              <span aria-label="Outside temperature">{Math.round(weather.temperature)}°C</span>
+              <span><b aria-hidden="true">❄</b> {weather.snowfall.toFixed(1)} cm/h</span>
+              <span><b aria-hidden="true">↗</b> {Math.round(weather.wind)} km/h</span>
             </div>
-            <MapView world={world} params={preset.params} playing={playing} speed={speed} />
-            <div className="map-key flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Map legend">
-              <span><i className="key-square warm" /> Heated block</span>
-              <span><i className="key-square cold" /> Cooling block</span>
-              <span><i className="key-road" /> Closed road</span>
-              <span><i className="key-line" /> Failed line</span>
-              <span><i className="key-shelter">+</i> Shelter</span>
-            </div>
-            <div className={'ticker ' + world.event.severity} aria-live="polite" aria-atomic="true" title={world.event.text}>
-              <span className="ticker-mark" aria-hidden="true">◆</span>
-              <time>{formatTime(world.event.time)}</time>
-              <span className="ticker-message">{world.event.text}</span>
-            </div>
-          </section>
-
-          <TrendChart samples={history} current={sample(world)} />
-        </div>
+          </div>
+          <MapView world={world} weather={weather} playing={playing} speed={speed} />
+          <div className="map-key flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Map legend">
+            <span><i className="key-square warm" /> Heated block</span>
+            <span><i className="key-square cold" /> Cooling block</span>
+            <span><i className="key-road" /> Closed road</span>
+            <span><i className="key-line" /> Failed line</span>
+            <span><i className="key-shelter">+</i> Shelter</span>
+          </div>
+          <div className={'ticker ' + world.event.severity} aria-live="polite" aria-atomic="true" title={world.event.text}>
+            <span className="ticker-mark" aria-hidden="true">◆</span>
+            <time>{formatTime(world.event.time)}</time>
+            <span className="ticker-message">{world.event.text}</span>
+          </div>
+        </section>
 
         <aside className="panel dispatch" aria-labelledby="dispatch-title">
           <div className="panel-heading"><h2 id="dispatch-title">Dispatch</h2></div>
@@ -237,6 +262,8 @@ function App() {
             <p>People in warm homes or heated shelters out of {population} residents.</p>
           </div>
         </aside>
+
+        <TrendChart samples={history} current={sample(world)} />
       </div>
     </main>
   )

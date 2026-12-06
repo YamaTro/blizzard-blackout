@@ -53,6 +53,11 @@ describe('fixed-step storm simulation', () => {
     const end = run(1, 75)
     expect(end.stations.filter(({ failedAt }) => failedAt !== null).length).toBeGreaterThan(1)
     expect(end.homes.filter(({ power }) => power === 'off').length / end.homes.length).toBeGreaterThanOrEqual(0.7)
+    const frozen = (world: ReturnType<typeof run>) => world.homes.filter(
+      ({ power, temperature }) => power === 'off' && temperature <= 0,
+    ).length / world.homes.length
+    expect(frozen(run(1, 60))).toBeLessThan(0.7)
+    expect(frozen(end)).toBeGreaterThanOrEqual(0.7)
     expect(metrics(end).warm).toBeLessThanOrEqual(30)
     expect(metrics(end).open).toBeLessThan(50)
     expect(metrics(end).crises).toBeGreaterThan(50)
