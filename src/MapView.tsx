@@ -28,6 +28,11 @@ function hash(value: number) {
   return product - Math.floor(product)
 }
 
+function mixColor(cold: readonly number[], warm: readonly number[], heat: number) {
+  const channels = cold.map((channel, index) => Math.round(channel + (warm[index] - channel) * heat))
+  return 'rgb(' + channels.join(' ') + ')'
+}
+
 function drawTerrain() {
   const canvas = document.createElement('canvas')
   canvas.width = W * 2
@@ -138,6 +143,9 @@ function drawHomes(ctx: CanvasRenderingContext2D, world: WorldState, temperature
     const home = world.homes[index]
     const warmth = Math.max(0, Math.min(1, (temperatures[index] - 2) / 19))
     const lit = heat[index] * 0.76 + warmth * 0.24
+    const wall = mixColor([36, 59, 81], [157, 93, 39], lit)
+    const roof = mixColor([61, 86, 108], [194, 131, 66], lit)
+    const window = mixColor([27, 94, 139], [255, 195, 113], lit)
     ctx.fillStyle = '#6b8b9a12'
     ctx.strokeStyle = '#a5c3d22c'
     ctx.lineWidth = 1
@@ -152,18 +160,18 @@ function drawHomes(ctx: CanvasRenderingContext2D, world: WorldState, temperature
       const height = 11 + (lot + index) % 3 * 3
       ctx.fillStyle = '#0e1d2a'
       ctx.fillRect(hx + 2, hy - height + 3, 14, height + 8)
-      ctx.fillStyle = 'hsl(' + (208 - 173 * lit) + ' ' + (32 + 35 * lit) + '% ' + (23 + 17 * lit) + '%)'
+      ctx.fillStyle = wall
       ctx.fillRect(hx, hy - height, 13, height + 6)
       ctx.beginPath()
       ctx.moveTo(hx - 1, hy - height + 3)
       ctx.lineTo(hx + 6.5, hy - height - 5)
       ctx.lineTo(hx + 14, hy - height + 3)
       ctx.closePath()
-      ctx.fillStyle = 'hsl(' + (205 - 170 * lit) + ' ' + (25 + 26 * lit) + '% ' + (29 + 22 * lit) + '%)'
+      ctx.fillStyle = roof
       ctx.fill()
       ctx.fillStyle = '#c1d4dc80'
       ctx.fillRect(hx + 2, hy - height - 1, 6, 1)
-      ctx.fillStyle = 'hsl(' + (204 - 167 * lit) + ' 83% ' + (32 + lit * 40) + '%)'
+      ctx.fillStyle = window
       if (lit > 0.39) {
         ctx.shadowColor = '#ffab55'
         ctx.shadowBlur = lit * 11
