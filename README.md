@@ -1,6 +1,6 @@
 # Blizzard Blackout
 
-Blizzard Blackout is a playable winter emergency simulation for Hackstead Winterfest. Wind and ice damage the town's electrical grid while snow closes its roads. Power failures leave homes cooling toward the outdoor temperature. Use the remaining routes to keep at least 80% of residents in warm homes or heated shelters.
+Blizzard Blackout is a playable simulation for the **Winter Emergency Services** theme at Hackstead Winterfest. Wind and ice damage the town's electrical grid while snow closes its roads. Power failures leave homes cooling toward the outdoor temperature. Use the remaining routes to keep at least 80% of residents in warm homes or heated shelters.
 
 ## Play
 
@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open the `/blizzard-blackout/` path shown by Vite. Press **Play** to run the selected storm. **Reset** restores its initial dispatch plan. Use **2×** to advance the same simulation twice as fast.
+Open the `/blizzard-blackout/` path shown by Vite. Select a preset to start, or press **Play** to run the default storm. **Reset** pauses the selected storm at 00:00 and restores its initial dispatch plan. Use **2×** to advance the same simulation twice as fast.
 
 ### Storm presets
 
@@ -59,6 +59,6 @@ npx gh-pages@6.3.0 --dist dist --nojekyll
 
 ## Design and tools
 
-The project creator authored the theme interpretation, town and disaster rules, intervention design, scenario targets and validation criteria in the design brief. Codex used that brief to implement the TypeScript simulator, choose and tune numeric coefficients against those targets, build the React and Canvas interface, and write and run the tests. The numerical model uses fixed 250 ms steps and a seeded random sequence. It uses block-level household counts and two finite-capacity shelters to model movement through the road network.
+The project creator wrote the design brief, including the theme interpretation, simulation rules for the town, power grid, roads and heat, the dispatch options, and the scenario targets and validation criteria. Codex CLI implemented the TypeScript simulation from that brief, tuned numeric coefficients against the targets, built the React and Canvas interface, and wrote and ran the automated tests. The numerical model uses fixed 250 ms steps and a seeded random sequence. It uses block-level household counts and two finite-capacity shelters to model movement through the road network.
 
-Tools used include Create Vite, React, TypeScript, Tailwind CSS with its Vite plugin, Canvas 2D, Vitest, Playwright and Codex.
+Tools used include Vite, React, TypeScript, Tailwind CSS, HTML Canvas 2D, Vitest, Playwright and Codex CLI. GitHub Pages hosts the static build.
